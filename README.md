@@ -70,7 +70,22 @@ pip install pynapil
 npm install @neplex/vectorizer
 ```
 
-### Usage
+### Synchronous usage
+
+```python
+from pathlib import Path
+from pynapil import dlopen, find_binding
+
+v = dlopen(find_binding("@neplex/vectorizer"))
+
+src = Path("raster.png").read_bytes()
+svg = v.vectorizeSync(src)
+svg = v.optimizeSync(svg)
+
+Path("vector.svg").write_text(svg)
+```
+
+### Asynchronous usage
 
 ```python
 import asyncio
@@ -95,7 +110,46 @@ async def main():
 asyncio.run(main())
 ```
 
-Synchronous APIs such as `vectorizeSync` and `optimizeSync` can also be called directly without `asyncio`.
+### Progressive vectorization
+
+The callback-based API emits SVG chunks as vectorization progresses. The `isEOF` helper is implemented in JavaScript, so define its equivalent in Python:
+
+```python
+import asyncio
+from pathlib import Path
+from pynapil import dlopen, find_binding
+
+v = dlopen(find_binding("@neplex/vectorizer"))
+
+
+def is_eof(chunk: str, progress: float) -> bool:
+    return progress >= 100 and chunk == "</svg>\n"
+
+
+async def main():
+    src = Path("raster.png").read_bytes()
+    loop = asyncio.get_running_loop()
+    done = asyncio.Event()
+
+    with Path("vector.svg").open("w", encoding="utf-8") as output:
+        def write_chunk(chunk, progress):
+            output.write(chunk)
+            print(f"Progress: {progress:.1f}%")
+
+            if is_eof(chunk, progress):
+                done.set()
+
+        def on_chunk(chunk, progress):
+            loop.call_soon_threadsafe(write_chunk, chunk, progress)
+
+        v.vectorizeToCallback(src, {}, on_chunk)
+        await asyncio.wait_for(done.wait(), timeout=300)
+
+
+asyncio.run(main())
+```
+
+The callback receives each SVG chunk and its progress percentage. The example writes chunks incrementally and waits for the closing SVG tag before closing the output file.
 
 The native bindings retain their original API names. Refer to the [API section](#api) for available functions and configuration options.
 
