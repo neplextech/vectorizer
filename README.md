@@ -97,12 +97,7 @@ v = dlopen(find_binding("@neplex/vectorizer"))
 async def main():
     src = Path("raster.png").read_bytes()
 
-    svg = await v.vectorize(src, {
-        "colorMode": v.ColorMode.Color,
-        "hierarchical": v.Hierarchical.Stacked,
-        "mode": v.PathSimplifyMode.Spline,
-        "colorPrecision": 6,
-    })
+    svg = await v.vectorize(src, v.Preset.Poster)
 
     svg = await v.optimize(svg)
     Path("vector.svg").write_text(svg)
@@ -117,7 +112,7 @@ The callback-based API emits SVG chunks as vectorization progresses. The `isEOF`
 ```python
 import asyncio
 from pathlib import Path
-from pynapil import dlopen, find_binding
+from pynapil import dlopen, find_binding, poll
 
 v = dlopen(find_binding("@neplex/vectorizer"))
 
@@ -142,14 +137,20 @@ async def main():
         def on_chunk(chunk, progress):
             loop.call_soon_threadsafe(write_chunk, chunk, progress)
 
-        v.vectorizeToCallback(src, {}, on_chunk)
-        await asyncio.wait_for(done.wait(), timeout=300)
+        v.vectorizeToCallback(src, v.Preset.Poster, on_chunk)
+
+        deadline = loop.time() + 300
+        while not done.is_set():
+            if loop.time() >= deadline:
+                raise TimeoutError("SVG output incomplete")
+            poll()
+            await asyncio.sleep(0.001)
 
 
 asyncio.run(main())
 ```
 
-The callback receives each SVG chunk and its progress percentage. The example writes chunks incrementally and waits for the closing SVG tag before closing the output file.
+The callback receives each SVG chunk and its progress percentage. The example calls `poll()` to dispatch pending native callbacks, writes chunks incrementally, and waits for the closing SVG tag before closing the output file.
 
 The native bindings retain their original API names. Refer to the [API section](#api) for available functions and configuration options.
 
