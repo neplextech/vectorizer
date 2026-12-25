@@ -1,6 +1,6 @@
 # @neplex/vectorizer
 
-Node.js library to convert raster images to svg using [VTracer](https://github.com/visioncortex/vtracer), with time complexity of `O(n)`.
+A native library for converting raster images to SVG using [VTracer](https://github.com/visioncortex/vtracer), with time complexity of `O(n)`. Supports Node.js, browsers via WASM, and experimental Python usage via [PyNAPIL](https://github.com/twlite/pynapil).
 
 > [!TIP]
 > **Browser example:** See [twlite/vectorizer-playground](https://github.com/twlite/vectorizer-playground) for a complete browser example. Due to current WASI limitations in browsers, the async APIs may not work. The synchronous APIs work correctly when executed inside a Web Worker, which is covered by the example.
@@ -58,6 +58,49 @@ await writeFile('./vector.svg', svg);
 ```
 
 The generated SVG string is generally quite large, so it's recommended to optimize it before use. See the [SVG Optimization section](#svg-optimization) for more details. If you want to use a synchronous API, you can use `vectorizeSync` instead. See the [API section](#api) for more details on available functions and options.
+
+## Python usage (experimental)
+
+The native bindings can be used directly from Python through [PyNAPIL](https://github.com/twlite/pynapil), without a running Node.js runtime.
+
+### Installation
+
+```bash
+pip install pynapil
+npm install @neplex/vectorizer
+```
+
+### Usage
+
+```python
+import asyncio
+from pathlib import Path
+from pynapil import dlopen, find_binding
+
+v = dlopen(find_binding("@neplex/vectorizer"))
+
+async def main():
+    src = Path("raster.png").read_bytes()
+
+    svg = await v.vectorize(src, {
+        "colorMode": v.ColorMode.Color,
+        "hierarchical": v.Hierarchical.Stacked,
+        "mode": v.PathSimplifyMode.Spline,
+        "colorPrecision": 6,
+    })
+
+    svg = await v.optimize(svg)
+    Path("vector.svg").write_text(svg)
+
+asyncio.run(main())
+```
+
+Synchronous APIs such as `vectorizeSync` and `optimizeSync` can also be called directly without `asyncio`.
+
+The native bindings retain their original API names. Refer to the [API section](#api) for available functions and configuration options.
+
+> [!NOTE]
+> Python support is experimental and depends on PyNAPIL's platform and Node-API compatibility. The JavaScript-only `isEOF` helper is not available through the native bindings.
 
 ## Benchmark
 
